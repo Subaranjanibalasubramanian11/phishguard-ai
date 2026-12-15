@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PhishGuard AI</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <div class="brand">
+          <img src="../icons/icon48.png" alt="PhishGuard AI" class="brand-icon" />
+          <div>
+            <h1>PhishGuard AI</h1>
+            <p class="subtitle">Real-Time URL Risk Shield</p>
+          </div>
+        </div>
+        <span id="cachePill" class="cache-pill hidden">Cached</span>
+      </header>
+
+      <section class="card url-card">
+        <span class="label">Current Tab URL</span>
+        <p id="currentUrl" class="url-text">Detecting active tab...</p>
+      </section>
+
+      <!-- Loading State -->
+      <section id="loadingState" class="card status-card">
+        <div class="spinner"></div>
+        <p class="status-text">Analyzing URL via ML &amp; Risk Engine...</p>
+      </section>
+
+      <!-- Ignored / Offline State -->
+      <section id="messageState" class="card status-card hidden">
+        <p id="messageTitle" class="message-title"></p>
+        <p id="messageBody" class="message-body"></p>
+      </section>
+
+      <!-- Scan Result -->
+      <section id="resultSection" class="hidden">
+        <div class="card score-card">
+          <div class="score-top">
+            <div>
+              <span class="label">Risk Score</span>
+              <div class="score-value">
+                <span id="riskScoreValue">0</span><span class="score-max"> / 100</span>
+              </div>
+            </div>
+            <div class="badges-col">
+              <span id="riskBadge" class="badge">Low</span>
+              <span id="predictionLabel" class="pred-label">Likely Legitimate</span>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div id="riskBar" class="progress-fill" style="width: 0%"></div>
+          </div>
+
+          <div class="ml-meta">
+            <span>ML Confidence: <strong id="mlConfidence">0.0%</strong></span>
+            <span class="hint-text">Thresholds: 0-24 Low · 25-49 Med · 50-74 High · 75+ Crit</span>
+          </div>
+        </div>
+
+        <div class="card list-card">
+          <h2>Top Suspicious Indicators</h2>
+          <ul id="indicatorsList" class="item-list"></ul>
+        </div>
+
+        <div class="card list-card">
+          <h2>Recommended Security Actions</h2>
+          <ul id="recommendationsList" class="item-list"></ul>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="rescanBtn" type="button" class="btn btn-secondary">
+          Re-scan Current Page
+        </button>
+        <button id="openReportBtn" type="button" class="btn btn-primary" disabled>
+          Open Detailed Report in Dashboard
+        </button>
+      </div>
+
+      <!-- Optional Account Link -->
+      <details class="card account-details">
+        <summary>
+          <span>Account Link (Optional)</span>
+          <span id="linkStatusBadge" class="link-status">Demo Fallback</span>
+        </summary>
+        <div class="account-body">
+          <p class="account-help">
+            Paste your JWT token from Dashboard &rarr; Settings to record extension scans under your analyst account.
+          </p>
+          <input
+            id="jwtInput"
+            type="password"
+            placeholder="Paste JWT token (eyJ...)"
+            autocomplete="off"
+          />
+          <div class="account-actions">
+            <button id="saveTokenBtn" type="button" class="btn btn-primary btn-sm">
+              Save Token
+            </button>
+            <button id="clearTokenBtn" type="button" class="btn btn-secondary btn-sm">
+              Clear
+            </button>
+          </div>
+          <p id="tokenFeedback" class="token-feedback"></p>
+        </div>
+      </details>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

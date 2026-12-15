@@ -1,0 +1,26 @@
+{
+  "accuracy": 0.9849,
+  "precision": 0.9757,
+  "recall": 0.9839,
+  "f1_score": 0.9798,
+  "roc_auc": 0.998,
+  "confusion_matrix": [
+    [
+      2164,
+      32
+    ],
+    [
+      21,
+      1284
+    ]
+  ],
+  "train_size": 14001,
+  "test_size": 3501,
+  "data_stats": {
+    "raw_rows": 18650,
+    "clean_dedup_rows": 17502,
+    "safe_emails": 10976,
+    "phishing_emails": 6526
+  },
+  "vocabulary_size": 20000
+}

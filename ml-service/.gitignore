@@ -1,0 +1,15 @@
+# Virtual environment
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# Raw datasets & trained model artifacts
+data/
+models/*.joblib
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
