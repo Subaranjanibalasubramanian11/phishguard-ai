@@ -3,45 +3,45 @@ export function RiskGauge({ score = 0, riskLevel = "Low" }) {
 
   const barColor =
     riskLevel === "Critical"
-      ? "from-rose-500 to-red-600"
+      ? "from-[#EF4444] to-[#DC2626]"
       : riskLevel === "High"
-        ? "from-orange-400 to-orange-600"
+        ? "from-[#F97316] to-[#EA580C]"
         : riskLevel === "Medium"
-          ? "from-amber-400 to-yellow-500"
-          : "from-emerald-400 to-teal-500";
+          ? "from-[#F59E0B] to-[#D97706]"
+          : "from-[#22C55E] to-[#00FF88]";
 
   const textColor =
     riskLevel === "Critical"
-      ? "text-rose-400"
+      ? "text-[#F87171]"
       : riskLevel === "High"
-        ? "text-orange-400"
+        ? "text-[#FB923C]"
         : riskLevel === "Medium"
-          ? "text-amber-400"
-          : "text-emerald-400";
+          ? "text-[#FBBF24]"
+          : "text-[#00FF88]";
 
   return (
     <div className="space-y-2">
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-xs uppercase tracking-wider text-slate-400">
+          <p className="text-xs uppercase tracking-wider text-[#94A39A]">
             Authoritative Risk Score
           </p>
-          <p className={`text-3xl font-bold tabular-nums ${textColor}`}>
+          <p className={`text-3xl font-bold font-mono-data tabular-nums ${textColor}`}>
             {safeScore}
-            <span className="text-sm font-medium text-slate-500"> / 100</span>
+            <span className="text-sm font-medium text-[#94A39A]"> / 100</span>
           </p>
         </div>
-        <span className={`text-xs font-semibold px-2 py-1 rounded bg-slate-900 border border-slate-800 ${textColor}`}>
+        <span className={`text-xs font-semibold px-2 py-1 rounded bg-[#14221A] border border-[#1E3A2A] ${textColor}`}>
           {riskLevel} Severity
         </span>
       </div>
-      <div className="h-3 w-full rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+      <div className="h-3 w-full rounded-full bg-[#14221A] border border-[#1E3A2A] overflow-hidden">
         <div
           className={`h-full rounded-full bg-gradient-to-r ${barColor} transition-all duration-500`}
           style={{ width: `${safeScore}%` }}
         />
       </div>
-      <div className="flex justify-between text-[11px] text-slate-500">
+      <div className="flex justify-between text-[11px] text-[#94A39A]">
         <span>0–24 Low</span>
         <span>25–49 Medium</span>
         <span>50–74 High</span>

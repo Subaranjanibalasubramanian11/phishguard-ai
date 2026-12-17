@@ -66,3 +66,70 @@
 .animate-cyber-aura {
   animation: cyber-pulse-slow 8s ease-in-out infinite;
 }
+
+/* Scoped Black + Neon Green theme for authenticated SOC workspace */
+.theme-soc-green {
+  --soc-bg: #050807;
+  --soc-sidebar: #080f0b;
+  --soc-card: #101a14;
+  --soc-surface: #14221a;
+  --soc-border: #1e3a2a;
+  --soc-accent: #22c55e;
+  --soc-accent-bright: #00ff88;
+  --soc-accent-soft: #86efac;
+  --soc-accent-hover: #16a34a;
+  --soc-text: #f0fdf4;
+  --soc-text-muted: #94a39a;
+  font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--soc-bg);
+  color: var(--soc-text);
+  scrollbar-color: #1e3a2a #050807;
+}
+
+.theme-soc-green h1,
+.theme-soc-green h2,
+.theme-soc-green h3 {
+  letter-spacing: -0.02em;
+}
+
+.theme-soc-green code,
+.theme-soc-green pre,
+.theme-soc-green .font-mono,
+.theme-soc-green .font-mono-data {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-soc-green ::selection {
+  background-color: rgba(34, 197, 94, 0.28);
+  color: #f0fdf4;
+}
+
+.theme-soc-green ::-webkit-scrollbar-track {
+  background: #050807;
+}
+
+.theme-soc-green ::-webkit-scrollbar-thumb {
+  background: #1e3a2a;
+}
+
+.theme-soc-green ::-webkit-scrollbar-thumb:hover {
+  background: #22c55e;
+}
+
+/* Auth pages green theme typography & dark autofill override */
+.auth-page-green {
+  font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.auth-input-green:-webkit-autofill,
+.auth-input-green:-webkit-autofill:hover,
+.auth-input-green:-webkit-autofill:focus,
+.auth-input-green:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #0b150f inset !important;
+  -webkit-text-fill-color: #f0fdf4 !important;
+  caret-color: #f0fdf4;
+  transition: background-color 5000s ease-in-out 0s;
+}

@@ -1,17 +1,17 @@
 const RISK_STYLES = {
-  Low: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-  Medium: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-  High: "bg-orange-500/10 text-orange-400 border-orange-500/30",
-  Critical: "bg-rose-500/10 text-rose-400 border-rose-500/30",
+  Low: "bg-[#22C55E]/10 text-[#86EFAC] border-[#22C55E]/30",
+  Medium: "bg-[#F59E0B]/10 text-[#FBBF24] border-[#F59E0B]/30",
+  High: "bg-[#F97316]/10 text-[#FB923C] border-[#F97316]/30",
+  Critical: "bg-[#EF4444]/10 text-[#F87171] border-[#EF4444]/30",
 };
 
 const PREDICTION_STYLES = {
-  Legitimate: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
-  Phishing: "bg-rose-500/10 text-rose-300 border-rose-500/30",
+  Legitimate: "bg-[#22C55E]/10 text-[#86EFAC] border-[#22C55E]/30",
+  Phishing: "bg-[#EF4444]/10 text-[#F87171] border-[#EF4444]/30",
 };
 
 export function RiskBadge({ level }) {
-  const style = RISK_STYLES[level] || "bg-slate-800 text-slate-300 border-slate-700";
+  const style = RISK_STYLES[level] || "bg-[#14221A] text-[#94A39A] border-[#1E3A2A]";
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${style}`}
@@ -24,7 +24,7 @@ export function RiskBadge({ level }) {
 
 export function PredictionBadge({ prediction }) {
   const style =
-    PREDICTION_STYLES[prediction] || "bg-slate-800 text-slate-300 border-slate-700";
+    PREDICTION_STYLES[prediction] || "bg-[#14221A] text-[#94A39A] border-[#1E3A2A]";
   return (
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border ${style}`}
