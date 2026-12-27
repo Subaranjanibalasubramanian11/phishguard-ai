@@ -1,0 +1,35 @@
+{
+  "model_version": "v2",
+  "architecture": "v2.3-B (Scheme-Blind + Context KW + Char TF-IDF + LightGBM + Isotonic)",
+  "sklearn_version": "1.9.1",
+  "lightgbm_version": "4.7.0",
+  "shap_version": "0.54.1",
+  "urls_csv_test": {
+    "test_size": 84940,
+    "accuracy": 0.9676,
+    "precision": 0.9134,
+    "recall": 0.9242,
+    "f1_score": 0.9188,
+    "roc_auc": 0.9892
+  },
+  "combined_test": {
+    "test_size": 100052,
+    "accuracy": 0.9485,
+    "precision": 0.8588,
+    "recall": 0.8934,
+    "f1_score": 0.8757,
+    "roc_auc": 0.9806,
+    "confusion_matrix": [
+      [
+        76753,
+        2985
+      ],
+      [
+        2166,
+        18148
+      ]
+    ]
+  },
+  "external_legit_pass_pct": 86.98,
+  "external_phishtank_https_recall_pct": 74.54
+}

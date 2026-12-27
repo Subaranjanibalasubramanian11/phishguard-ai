@@ -1,4 +1,4 @@
-"""Explainable AI (XAI) modules: SHAP for URL model and LIME for Email model."""
+"""Explainable AI (XAI) modules: SHAP for URL models (v1 & v2) and LIME for Email model."""
 
 from __future__ import annotations
 
@@ -13,6 +13,15 @@ from lime.lime_text import LimeTextExplainer
 
 from src.email_features import clean_email_text, extract_email_heuristics
 from src.url_features import FEATURE_LABELS, URL_FEATURE_NAMES, extract_url_features
+from src.url_features_v2 import (
+    V2_BINARY_FEATURES,
+    V2_FEATURE_NAMES,
+    V2_PERCENT_FEATURES,
+    build_v2_feature_matrix,
+    evaluate_trusted_domain_guard,
+    extract_v2_features_dict,
+    format_v2_feature_label,
+)
 
 BINARY_FEATURES = frozenset(
     {
@@ -26,7 +35,18 @@ BINARY_FEATURES = frozenset(
 )
 
 
-def _format_feature_value(feature_name: str, value: float) -> str:
+def _format_feature_value(feature_name: str, value: float, is_v2: bool = False) -> str:
+    if is_v2:
+        if feature_name.startswith("ngram:"):
+            return f"Present ({value:.2f})"
+        if feature_name in V2_BINARY_FEATURES:
+            return "Yes" if int(round(value)) == 1 else "No"
+        if feature_name in V2_PERCENT_FEATURES:
+            return f"{value:.1%}"
+        if float(value).is_integer():
+            return str(int(value))
+        return f"{value:.3f}"
+
     if feature_name in BINARY_FEATURES:
         return "Yes" if int(round(value)) == 1 else "No"
     if feature_name == "digit_ratio":
@@ -36,25 +56,49 @@ def _format_feature_value(feature_name: str, value: float) -> str:
     return f"{value:.3f}"
 
 
-def _human_readable_shap_reason(feature_name: str, value: float, shap_val: float) -> str:
-    label = FEATURE_LABELS.get(feature_name, feature_name)
-    formatted_val = _format_feature_value(feature_name, value)
+def _human_readable_shap_reason(
+    feature_name: str, value: float, shap_val: float, is_v2: bool = False
+) -> str:
+    label = format_v2_feature_label(feature_name) if is_v2 else FEATURE_LABELS.get(feature_name, feature_name)
+    formatted_val = _format_feature_value(feature_name, value, is_v2=is_v2)
     direction = "increased phishing risk" if shap_val > 0 else "reduced phishing risk"
     return f"{label} ({formatted_val}) {direction} ({shap_val:+.3f})"
 
 
 class URLShapExplainer:
-    """Generates SHAP TreeExplainer explanations for the URL RandomForest model."""
+    """Generates SHAP TreeExplainer explanations for URL v1 (RF) and v2 (LightGBM+Isotonic) models."""
 
-    def __init__(self, artifact: Dict[str, Any]):
+    def __init__(self, artifact: Dict[str, Any], enable_trusted_domain_guard: bool = False):
         self.model = artifact["model"]
-        self.feature_names: List[str] = artifact.get("feature_names", URL_FEATURE_NAMES)
-        self.explainer = shap.TreeExplainer(self.model)
+        self.enable_trusted_domain_guard = bool(enable_trusted_domain_guard)
+        self.is_v2 = (
+            artifact.get("model_version") == "v2"
+            or ("vectorizer" in artifact and "base_estimator" in artifact)
+        )
+
+        if self.is_v2:
+            self.model_version = "v2"
+            self.base_estimator = artifact["base_estimator"]
+            self.vectorizer = artifact["vectorizer"]
+            self.numeric_names: List[str] = list(artifact.get("numeric_feature_names", V2_FEATURE_NAMES))
+            self.threshold = float(artifact.get("threshold", 0.5))
+            self.tfidf_names: List[str] = [
+                f"ngram:{tok}" for tok in self.vectorizer.get_feature_names_out()
+            ]
+            self.all_feature_names: List[str] = self.numeric_names + self.tfidf_names
+            self.explainer = shap.TreeExplainer(self.base_estimator)
+        else:
+            self.model_version = "v1"
+            self.feature_names: List[str] = artifact.get("feature_names", URL_FEATURE_NAMES)
+            self.threshold = 0.5
+            self.explainer = shap.TreeExplainer(self.model)
 
     @classmethod
-    def from_file(cls, model_path: Path) -> "URLShapExplainer":
+    def from_file(
+        cls, model_path: Path, enable_trusted_domain_guard: bool = False
+    ) -> "URLShapExplainer":
         artifact = joblib.load(model_path)
-        return cls(artifact)
+        return cls(artifact, enable_trusted_domain_guard=enable_trusted_domain_guard)
 
     def _extract_positive_shap(self, shap_values: Any) -> np.ndarray:
         if isinstance(shap_values, list):
@@ -73,31 +117,95 @@ class URLShapExplainer:
             return float(arr[1])
         return float(arr[0])
 
+    def _apply_optional_guard(
+        self, url: str, raw_prob: float
+    ) -> tuple[float, Dict[str, Any]]:
+        if not self.enable_trusted_domain_guard:
+            return raw_prob, {
+                "enabled": False,
+                "applied": False,
+                "apex_domain": "",
+                "reason": "Trusted-domain guard disabled.",
+                "raw_ml_probability": round(raw_prob, 4),
+            }
+
+        guard = evaluate_trusted_domain_guard(url)
+        if guard["eligible"] and raw_prob >= self.threshold:
+            guarded_prob = min(raw_prob, 0.12)
+            return guarded_prob, {
+                "enabled": True,
+                "applied": True,
+                "apex_domain": guard["apex_domain"],
+                "reason": guard["reason"],
+                "raw_ml_probability": round(raw_prob, 4),
+            }
+
+        return raw_prob, {
+            "enabled": True,
+            "applied": False,
+            "apex_domain": guard.get("apex_domain", ""),
+            "reason": guard.get("reason", ""),
+            "raw_ml_probability": round(raw_prob, 4),
+        }
+
     def explain(self, url: str, top_k: int = 5) -> Dict[str, Any]:
         """Predict phishing probability and explain feature contributions via SHAP."""
-        feats = extract_url_features(url)
-        row = pd.DataFrame([[feats[name] for name in self.feature_names]], columns=self.feature_names)
+        v1_feats = extract_url_features(url)
 
-        phish_prob = float(self.model.predict_proba(row)[0][1])
-        raw_shap = self.explainer.shap_values(row)
-        shap_vec = self._extract_positive_shap(raw_shap)
-        base_val = self._extract_base_value()
+        if self.is_v2:
+            v2_dict = extract_v2_features_dict(url)
+            X_csr = build_v2_feature_matrix([url], self.vectorizer, self.numeric_names)
+            raw_prob = float(self.model.predict_proba(X_csr)[0][1])
+            X_dense = X_csr.toarray().astype(np.float32)
+            raw_shap = self.explainer.shap_values(X_dense)
+            shap_vec = self._extract_positive_shap(raw_shap)
+            base_val = self._extract_base_value()
 
-        factors = []
-        for name, sv in zip(self.feature_names, shap_vec):
-            val = float(feats[name])
-            sv_float = float(sv)
-            factors.append(
-                {
-                    "feature": name,
-                    "label": FEATURE_LABELS.get(name, name),
-                    "value": val,
-                    "display_value": _format_feature_value(name, val),
-                    "shap_value": round(sv_float, 4),
-                    "impact": "increases_risk" if sv_float > 0 else "decreases_risk",
-                    "explanation": _human_readable_shap_reason(name, val, sv_float),
-                }
+            factors = []
+            num_count = len(self.numeric_names)
+            for idx, (name, sv) in enumerate(zip(self.all_feature_names, shap_vec)):
+                val = float(v2_dict[name]) if idx < num_count else float(X_dense[0, idx])
+                # Skip absent char n-grams to keep SHAP explanations concise & relevant
+                if idx >= num_count and val <= 0.0:
+                    continue
+                sv_float = float(sv)
+                factors.append(
+                    {
+                        "feature": name,
+                        "label": format_v2_feature_label(name),
+                        "value": round(val, 4),
+                        "display_value": _format_feature_value(name, val, is_v2=True),
+                        "shap_value": round(sv_float, 4),
+                        "impact": "increases_risk" if sv_float > 0 else "decreases_risk",
+                        "explanation": _human_readable_shap_reason(name, val, sv_float, is_v2=True),
+                    }
+                )
+        else:
+            row = pd.DataFrame(
+                [[v1_feats[name] for name in self.feature_names]], columns=self.feature_names
             )
+            raw_prob = float(self.model.predict_proba(row)[0][1])
+            raw_shap = self.explainer.shap_values(row)
+            shap_vec = self._extract_positive_shap(raw_shap)
+            base_val = self._extract_base_value()
+
+            factors = []
+            for name, sv in zip(self.feature_names, shap_vec):
+                val = float(v1_feats[name])
+                sv_float = float(sv)
+                factors.append(
+                    {
+                        "feature": name,
+                        "label": FEATURE_LABELS.get(name, name),
+                        "value": val,
+                        "display_value": _format_feature_value(name, val, is_v2=False),
+                        "shap_value": round(sv_float, 4),
+                        "impact": "increases_risk" if sv_float > 0 else "decreases_risk",
+                        "explanation": _human_readable_shap_reason(name, val, sv_float, is_v2=False),
+                    }
+                )
+
+        effective_prob, guard_meta = self._apply_optional_guard(url, raw_prob)
 
         increasing = sorted(
             [f for f in factors if f["shap_value"] > 0],
@@ -110,26 +218,34 @@ class URLShapExplainer:
         )[:top_k]
         top_factors = sorted(factors, key=lambda x: abs(x["shap_value"]), reverse=True)[:top_k]
 
-        if phish_prob >= 0.5 and increasing:
+        if guard_meta["applied"]:
+            summary = (
+                f"Classified as likely safe ({1 - effective_prob:.1%} confidence); "
+                f"trusted-domain guard adjusted the runtime alert for verified apex domain "
+                f"'{guard_meta['apex_domain']}' (raw ML probability: {raw_prob:.1%})."
+            )
+        elif effective_prob >= self.threshold and increasing:
             top_names = ", ".join(f["label"].lower() for f in increasing[:3])
-            summary = f"Flagged as likely phishing ({phish_prob:.1%} confidence), driven primarily by {top_names}."
+            summary = f"Flagged as likely phishing ({effective_prob:.1%} confidence), driven primarily by {top_names}."
         elif decreasing:
             top_names = ", ".join(f["label"].lower() for f in decreasing[:3])
-            summary = f"Classified as likely safe ({1 - phish_prob:.1%} confidence), supported by {top_names}."
+            summary = f"Classified as likely safe ({1 - effective_prob:.1%} confidence), supported by {top_names}."
         else:
-            summary = f"URL risk probability assessed at {phish_prob:.1%}."
+            summary = f"URL risk probability assessed at {effective_prob:.1%}."
 
         return {
             "url": url,
-            "prediction": "Phishing" if phish_prob >= 0.5 else "Safe",
-            "phishing_probability": round(phish_prob, 4),
-            "risk_score": int(round(phish_prob * 100)),
+            "prediction": "Phishing" if effective_prob >= self.threshold else "Safe",
+            "phishing_probability": round(effective_prob, 4),
+            "raw_ml_probability": round(raw_prob, 4),
+            "risk_score": int(round(effective_prob * 100)),
             "base_value": round(base_val, 4),
-            "features": feats,
+            "features": v1_feats,
             "top_factors": top_factors,
             "increasing_risk": increasing,
             "decreasing_risk": decreasing,
             "summary": summary,
+            "trusted_domain_guard": guard_meta,
         }
 
 
