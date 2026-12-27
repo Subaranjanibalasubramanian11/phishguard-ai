@@ -19,6 +19,7 @@ from src.explainer import EmailLimeExplainer, URLShapExplainer
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
 DEFAULT_URL_MODEL_PATH = MODELS_DIR / "url_model.joblib"
+DEFAULT_URL_V2_MODEL_PATH = MODELS_DIR / "url_model_v2.joblib"
 DEFAULT_EMAIL_MODEL_PATH = MODELS_DIR / "email_model.joblib"
 
 logging.basicConfig(
@@ -45,14 +46,38 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     allowed_origins = _parse_allowed_origins(
         os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5000")
     )
-    url_model_path = Path(os.getenv("URL_MODEL_PATH", str(DEFAULT_URL_MODEL_PATH)))
+    url_model_version = os.getenv("URL_MODEL_VERSION", "v1").strip().lower()
+    if url_model_version not in {"v1", "v2"}:
+        url_model_version = "v1"
+
+    enable_trusted_guard = (
+        os.getenv("ENABLE_TRUSTED_DOMAIN_GUARD", "false").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+
+    explicit_url_path = os.getenv("URL_MODEL_PATH", "").strip()
+    if test_config and "URL_MODEL_VERSION" in test_config:
+        cfg_ver = str(test_config["URL_MODEL_VERSION"]).strip().lower()
+        if cfg_ver in {"v1", "v2"}:
+            url_model_version = cfg_ver
+
+    if test_config and "ENABLE_TRUSTED_DOMAIN_GUARD" in test_config:
+        enable_trusted_guard = bool(test_config["ENABLE_TRUSTED_DOMAIN_GUARD"])
+
+    if test_config and "URL_MODEL_PATH" in test_config:
+        url_model_path = Path(test_config["URL_MODEL_PATH"])
+    elif explicit_url_path:
+        url_model_path = Path(explicit_url_path)
+    else:
+        url_model_path = (
+            DEFAULT_URL_V2_MODEL_PATH if url_model_version == "v2" else DEFAULT_URL_MODEL_PATH
+        )
+
     email_model_path = Path(os.getenv("EMAIL_MODEL_PATH", str(DEFAULT_EMAIL_MODEL_PATH)))
 
     if test_config:
         app.config.update(test_config)
         internal_api_key = str(test_config.get("ML_INTERNAL_API_KEY", internal_api_key)).strip()
-        if "URL_MODEL_PATH" in test_config:
-            url_model_path = Path(test_config["URL_MODEL_PATH"])
         if "EMAIL_MODEL_PATH" in test_config:
             email_model_path = Path(test_config["EMAIL_MODEL_PATH"])
 
@@ -66,8 +91,16 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     try:
         if not url_model_path.exists():
             raise FileNotFoundError(f"Missing model file: {url_model_path.name}")
-        url_explainer = URLShapExplainer.from_file(url_model_path)
-        logger.info("Loaded URL model and SHAP explainer from %s", url_model_path.name)
+        url_explainer = URLShapExplainer.from_file(
+            url_model_path,
+            enable_trusted_domain_guard=enable_trusted_guard,
+        )
+        logger.info(
+            "Loaded URL model (%s, guard=%s) and SHAP explainer from %s",
+            url_explainer.model_version,
+            enable_trusted_guard,
+            url_model_path.name,
+        )
     except Exception as exc:  # pragma: no cover - defensive startup handling
         load_errors["url_model"] = str(exc)
         logger.error("Failed to load URL model: %s", exc)
@@ -116,6 +149,10 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
                     "success": True,
                     "status": "ok" if all_ok else "degraded",
                     "service": "phishguard-ml-service",
+                    "url_model_version": (
+                        url_explainer.model_version if url_explainer is not None else url_model_version
+                    ),
+                    "trusted_domain_guard_enabled": enable_trusted_guard,
                     "models_loaded": models_loaded,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
@@ -181,8 +218,10 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
                         "success": True,
                         "prediction": explanation["prediction"],
                         "phishing_probability": explanation["phishing_probability"],
+                        "raw_ml_probability": explanation["raw_ml_probability"],
                         "risk_score": explanation["risk_score"],
                         "extracted_features": explanation["features"],
+                        "trusted_domain_guard": explanation["trusted_domain_guard"],
                         "shap_explanation": {
                             "base_value": explanation["base_value"],
                             "summary": explanation["summary"],
